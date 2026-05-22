@@ -1,0 +1,836 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Memory Arena: Duelos Online</title>
+    <!-- Incluimos la librería PeerJS para el multijugador P2P real -->
+    <script src="https://unpkg.com/peerjs@1.4.7/dist/peerjs.min.js"></script>
+    <style>
+        :root {
+            --primary: #6366f1;
+            --primary-hover: #4f46e5;
+            --bg-main: #0b0f19;
+            --bg-card-back: #1e293b;
+            --bg-card-front: #3b82f6;
+            --text-light: #f8fafc;
+            --accent-gold: #fbbf24;
+            --player1-color: #3b82f6;
+            --player2-color: #ec4899;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            user-select: none;
+        }
+
+        body {
+            background-color: var(--bg-main);
+            color: var(--text-light);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            overflow-x: hidden;
+            position: relative;
+        }
+
+        .top-bar {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            left: 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            z-index: 100;
+            pointer-events: none;
+        }
+
+        .user-profile-hud, .hud-pill {
+            pointer-events: auto;
+        }
+
+        .user-profile-hud {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            background: rgba(30, 41, 59, 0.8);
+            padding: 5px 15px;
+            border-radius: 30px;
+            border: 1px solid rgba(255,255,255,0.1);
+            cursor: pointer;
+        }
+
+        .hud-avatar {
+            font-size: 1.5rem;
+            background: #334155;
+            width: 35px;
+            height: 35px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 50%;
+        }
+
+        .hud-pill {
+            background: rgba(30, 41, 59, 0.8);
+            padding: 10px 20px;
+            border-radius: 50px;
+            font-weight: bold;
+            border: 1px solid var(--accent-gold);
+            color: var(--accent-gold);
+        }
+
+        .screen {
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            width: 100%;
+            max-width: 900px;
+            padding: 20px;
+            margin-top: 60px;
+            animation: fadeIn 0.3s ease-out;
+            z-index: 10;
+        }
+
+        .screen.active { display: flex; }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: scale(0.95); }
+            to { opacity: 1; transform: scale(1); }
+        }
+
+        h1 {
+            font-size: 3rem;
+            margin-bottom: 5px;
+            text-align: center;
+            background: linear-gradient(45deg, #60a5fa, #a855f7, #ec4899);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            font-weight: 800;
+        }
+
+        p.subtitle {
+            color: #94a3b8;
+            margin-bottom: 25px;
+            font-size: 1.1rem;
+            text-align: center;
+        }
+
+        .input-group {
+            margin-bottom: 15px;
+            width: 100%;
+            max-width: 400px;
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+        }
+
+        .input-field {
+            background: #1e293b;
+            border: 2px solid #334155;
+            color: white;
+            padding: 12px;
+            border-radius: 10px;
+            font-size: 1rem;
+            outline: none;
+            text-align: center;
+        }
+
+        .btn {
+            background-color: var(--primary);
+            color: white;
+            border: none;
+            padding: 14px 28px;
+            font-size: 1rem;
+            font-weight: 600;
+            border-radius: 12px;
+            cursor: pointer;
+            transition: all 0.2s;
+            box-shadow: 0 4px 12px rgba(99, 102, 241, 0.3);
+            text-align: center;
+            width: 100%;
+        }
+
+        .btn:hover { background-color: var(--primary-hover); transform: translateY(-2px); }
+        .btn:disabled { background-color: #475569; cursor: not-allowed; box-shadow: none; transform: none; }
+
+        .mode-selector {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 20px;
+            width: 100%;
+            max-width: 600px;
+        }
+
+        .mode-btn {
+            flex: 1;
+            background: #1e293b;
+            border: 2px solid #334155;
+            color: #94a3b8;
+            padding: 12px;
+            border-radius: 10px;
+            cursor: pointer;
+            font-weight: bold;
+        }
+
+        .mode-btn.selected {
+            background: var(--primary);
+            border-color: #818cf8;
+            color: white;
+        }
+
+        .levels-grid {
+            display: grid;
+            grid-template-columns: repeat(5, 1fr);
+            gap: 10px;
+            width: 100%;
+            max-width: 600px;
+            margin-bottom: 20px;
+        }
+
+        .btn-level {
+            background-color: #131b2e;
+            border: 1px solid #1e293b;
+            color: #cbd5e1;
+            padding: 12px 5px;
+            cursor: pointer;
+            border-radius: 8px;
+        }
+        .btn-level:hover { background-color: #1e293b; }
+
+        .code-box {
+            background: #131b2e;
+            padding: 20px;
+            border-radius: 12px;
+            border: 1px solid #1e293b;
+            width: 100%;
+            max-width: 600px;
+            margin-bottom: 20px;
+            text-align: center;
+        }
+
+        .room-code-display {
+            font-size: 2rem;
+            font-weight: bold;
+            color: var(--accent-gold);
+            letter-spacing: 4px;
+            margin: 10px 0;
+            background: #0b0f19;
+            padding: 10px;
+            border-radius: 8px;
+            border: 1px solid #1e293b;
+        }
+
+        .shop-container {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 15px;
+            width: 100%;
+            max-width: 700px;
+        }
+
+        @media (max-width: 650px) { .shop-container { grid-template-columns: 1fr; } }
+
+        .shop-section {
+            background: #131b2e;
+            padding: 20px;
+            border-radius: 16px;
+            border: 1px solid #1e293b;
+        }
+
+        .shop-section h2 { font-size: 1.2rem; margin-bottom: 15px; color: #94a3b8; border-bottom: 1px solid #1e293b; padding-bottom: 5px; }
+
+        .shop-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: #0b0f19;
+            padding: 12px;
+            border-radius: 10px;
+            margin-bottom: 10px;
+            border: 1px solid #1e293b;
+        }
+
+        .scoreboard {
+            display: flex;
+            justify-content: space-around;
+            width: 100%;
+            max-width: 600px;
+            margin-bottom: 15px;
+            background: #131b2e;
+            padding: 15px;
+            border-radius: 16px;
+        }
+
+        .player-score { text-align: center; padding: 5px 15px; border-radius: 8px; opacity: 0.5; width: 40%; transition: all 0.3s; }
+        .player-score.active-turn { opacity: 1; background: rgba(255, 255, 255, 0.05); box-shadow: 0 0 10px rgba(255,255,255,0.1); }
+
+        .game-board {
+            display: grid;
+            gap: 8px;
+            margin-bottom: 20px;
+            background: rgba(30, 41, 59, 0.2);
+            padding: 12px;
+            border-radius: 16px;
+        }
+
+        .card {
+            width: 65px;
+            height: 85px;
+            position: relative;
+            transform-style: preserve-3d;
+            transition: transform 0.4s ease;
+            cursor: pointer;
+        }
+
+        .card.flipped, .card.matched { transform: rotateY(180deg); }
+        .card.matched { pointer-events: none; }
+
+        .card-face {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            backface-visibility: hidden;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.5rem;
+            border-radius: 8px;
+        }
+
+        .card-back { background: #1e293b; border: 2px solid #334155; }
+        .card-front { background: #3b82f6; transform: rotateY(180deg); border: 2px solid #60a5fa; }
+
+        .card.matched.by-p1 .card-front { background: #2563eb; }
+        .card.matched.by-p2 .card-front { background: #db2777; }
+        
+        #network-status { font-size: 0.85rem; color: #a1a1aa; margin-top: 5px; font-style: italic; }
+    </style>
+</head>
+<body>
+
+    <div class="top-bar">
+        <div class="user-profile-hud" onclick="changeScreen('profile-screen')">
+            <div class="hud-avatar" id="hud-avatar-icon">👤</div>
+            <div id="hud-username" style="font-weight: bold;">Usuario</div>
+        </div>
+        <div class="hud-pill">🪙 <span id="global-coins-count">100</span></div>
+    </div>
+
+    <div id="menu-screen" class="screen active">
+        <h1>Memory Arena</h1>
+        <p class="subtitle">Modos locales, bots inteligentes o duelos estratégicos por código de sala</p>
+        
+        <h3 style="margin-bottom: 10px; color: #94a3b8;">1. Selecciona Modo de Juego:</h3>
+        <div class="mode-selector">
+            <button id="mode-solo" class="mode-btn selected" onclick="selectMode('solo')">Solo</button>
+            <button id="mode-bot" class="mode-btn" onclick="selectMode('bot')">Vs BOT 🤖</button>
+            <button id="mode-online" class="mode-btn" onclick="selectMode('online')">Online 🔑</button>
+        </div>
+
+        <div id="online-panel" style="display: none;" class="code-box">
+            <h4 style="color: var(--accent-gold); margin-bottom: 15px;">Conexión Multijugador Real</h4>
+            
+            <div style="display: flex; flex-direction: column; gap: 15px; margin-bottom: 15px;">
+                <button class="btn" style="background: #10b981;" id="btn-crear-sala" onclick="createOnlineRoom()">Opcion A: Crear Sala</button>
+                
+                <div style="border-top: 1px solid #334155; padding-top: 15px;">
+                    <input type="number" id="join-code-input" class="input-field" style="width: 100%; margin-bottom: 8px;" placeholder="Código de 6 dígitos">
+                    <button class="btn" style="background: #3b82f6;" id="btn-unirse-sala" onclick="joinRoomManually()">Opcion B: Unirse por Código</button>
+                </div>
+            </div>
+
+            <div id="created-code-area" style="display: none;">
+                <p style="font-size: 0.9rem; color: #94a3b8; margin-bottom: 5px;">Comparte este código o envía el link directo:</p>
+                <div id="room-code-output" class="room-code-display">000000</div>
+                <button class="btn" style="background: #eab308; color: black; margin-bottom: 10px; font-size: 0.9rem; padding: 10px;" onclick="copyInviteLink()">📋 Copiar Link de Invitación</button>
+                <div id="network-status">Esperando que se conecte tu rival...</div>
+            </div>
+        </div>
+
+        <h3 style="margin-bottom: 10px; color: #94a3b8;">2. Elige Dificultad del Mapa:</h3>
+        <div class="levels-grid">
+            <button class="btn btn-level" onclick="startGame(1)">Niv 1</button>
+            <button class="btn btn-level" onclick="startGame(2)">Niv 2</button>
+            <button class="btn btn-level" onclick="startGame(3)">Niv 3</button>
+            <button class="btn btn-level" onclick="startGame(4)">Niv 4</button>
+            <button class="btn btn-level" onclick="startGame(5)">Niv 5</button>
+        </div>
+
+        <div style="display:flex; gap:10px; width:100%; max-width:600px;">
+            <button class="btn" style="background: #f59e0b; color: black; flex:1;" onclick="openShop()">🏪 Tienda de Estilo</button>
+            <button class="btn" style="background: #475569; flex:1;" onclick="changeScreen('profile-screen')">⚙️ Perfil</button>
+        </div>
+    </div>
+
+    <div id="profile-screen" class="screen">
+        <h1>Tu Cuenta</h1>
+        <p class="subtitle">Modifica tus datos estéticos</p>
+        <div class="input-group">
+            <label>Nombre de Jugador:</label>
+            <input type="text" id="username-field" class="input-field" value="GamerPro" onchange="saveProfileData()">
+        </div>
+        <h3 style="margin-bottom:10px; color:#94a3b8;">Cambiar Foto de Perfil:</h3>
+        <div id="unlocked-avatars-list" style="display:flex; gap:10px; margin-bottom:20px;"></div>
+        <h3 style="margin-bottom:10px; color:#94a3b8;">Cambiar Color de Nombre:</h3>
+        <div id="unlocked-colors-list" style="display:flex; gap:10px; margin-bottom:20px;"></div>
+        <button class="btn" onclick="backToMenu()">Guardar y Regresar</button>
+    </div>
+
+    <div id="shop-screen" class="screen">
+        <h1>Tienda</h1>
+        <div class="shop-container">
+            <div class="shop-section">
+                <h2>Avatares</h2>
+                <div class="shop-item"><div>🦊 Zorro</div><button class="btn" style="padding:5px 10px; font-size:0.8rem;" id="buy-av-fox" onclick="buyCosmetic('avatar', '🦊', 30, 'buy-av-fox')">30 🪙</button></div>
+                <div class="shop-item"><div>🥷 Ninja</div><button class="btn" style="padding:5px 10px; font-size:0.8rem;" id="buy-av-ninja" onclick="buyCosmetic('avatar', '🥷', 50, 'buy-av-ninja')">50 🪙</button></div>
+            </div>
+            <div class="shop-section">
+                <h2>Colores</h2>
+                <div class="shop-item"><div><span style="color:#22c55e;">■</span> Verde</div><button class="btn" style="padding:5px 10px; font-size:0.8rem;" id="buy-cl-green" onclick="buyCosmetic('color', '#22c55e', 20, 'buy-cl-green')">20 🪙</button></div>
+                <div class="shop-item"><div><span style="color:#ec4899;">■</span> Rosa</div><button class="btn" style="padding:5px 10px; font-size:0.8rem;" id="buy-cl-pink" onclick="buyCosmetic('color', '#ec4899', 40, 'buy-cl-pink')">40 🪙</button></div>
+            </div>
+        </div>
+        <button class="btn" style="margin-top:20px; background:#475569;" onclick="backToMenu()">Volver</button>
+    </div>
+
+    <div id="game-screen" class="screen">
+        <div class="scoreboard">
+            <div id="p1-score-box" class="player-score active-turn" style="border-bottom: 3px solid var(--player1-color);">
+                <div id="p1-display-name">Tú</div>
+                <h2 id="p1-points">0</h2>
+            </div>
+            <div style="text-align: center; align-self: center; color: #94a3b8;">
+                <span id="game-timer">0s</span><br>
+                <span id="room-display-id" style="font-size:0.75rem; color:var(--accent-gold);"></span>
+            </div>
+            <div id="p2-score-box" class="player-score" style="border-bottom: 3px solid var(--player2-color);">
+                <div id="p2-display-name">Rival</div>
+                <h2 id="p2-points">0</h2>
+            </div>
+        </div>
+        
+        <div id="board" class="game-board"></div>
+        <button class="btn" style="background: #ef4444; padding: 8px 20px;" onclick="quitGame()">Salir al Menú</button>
+    </div>
+
+    <script>
+        const EMOJIS = ['🧠', '🚀', '🎨', '🍕', '🐱', '⚽', '🎸', '🎮', '🌋', '🏝️', '🔮', '👽'];
+        const LEVELS = { 1: {rows:3, cols:4}, 2: {rows:4, cols:3}, 3: {rows:4, cols:4}, 4: {rows:5, cols:4}, 5: {rows:4, cols:6} };
+
+        let playerAccount = JSON.parse(localStorage.getItem('memoryArenaSave')) || {
+            username: "PlayerX", currentAvatar: "👤", currentColor: "#f8fafc",
+            coins: 100, unlockedAvatars: ["👤"], unlockedColors: ["#f8fafc"]
+        };
+
+        let currentGameMode = 'solo'; 
+        let currentLevel = 3;
+        let flippedCards = [];
+        let matches = 0;
+        let totalPairs = 0;
+        let timerInterval = null;
+        let seconds = 0;
+        let lockBoard = false;
+        let activePlayer = 1; 
+        let localRole = 1;    
+        let scores = { p1: 0, p2: 0 };
+        let aiMemory = {}; 
+
+        let peer = null;
+        let conn = null;
+        const PEER_PREFIX = "memarena-room-";
+
+        window.onload = function() {
+            loadProfileData();
+            checkUrlForRoom(); 
+        };
+
+        function selectMode(mode) {
+            currentGameMode = mode;
+            document.querySelectorAll('.mode-btn').forEach(b => b.classList.remove('selected'));
+            document.getElementById('mode-' + mode).classList.add('selected');
+            document.getElementById('online-panel').style.display = (mode === 'online') ? 'block' : 'none';
+        }
+
+        function changeScreen(screenId) {
+            document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+            document.getElementById(screenId).classList.add('active');
+            if(screenId === 'profile-screen') renderProfileCustomization();
+        }
+
+        function openShop() { changeScreen('shop-screen'); }
+        function backToMenu() { clearInterval(timerInterval); changeScreen('menu-screen'); }
+        
+        function quitGame() { 
+            clearInterval(timerInterval); 
+            if (conn) {
+                conn.send({ type: 'quit' });
+                conn.close();
+            }
+            window.history.replaceState({}, document.title, window.location.pathname);
+            changeScreen('menu-screen'); 
+        }
+
+        function loadProfileData() {
+            document.getElementById('hud-username').innerText = playerAccount.username;
+            document.getElementById('hud-username').style.color = playerAccount.currentColor;
+            document.getElementById('hud-avatar-icon').innerText = playerAccount.currentAvatar;
+            document.getElementById('global-coins-count').innerText = playerAccount.coins;
+            document.getElementById('username-field').value = playerAccount.username;
+        }
+
+        function saveProfileData() {
+            playerAccount.username = document.getElementById('username-field').value || "Jugador";
+            localStorage.setItem('memoryArenaSave', JSON.stringify(playerAccount));
+            loadProfileData();
+        }
+
+        function renderProfileCustomization() {
+            const avContainer = document.getElementById('unlocked-avatars-list');
+            avContainer.innerHTML = '';
+            playerAccount.unlockedAvatars.forEach(av => {
+                let btn = document.createElement('button'); btn.className = "btn"; btn.style.padding = "5px"; btn.innerText = av;
+                btn.onclick = () => { playerAccount.currentAvatar = av; saveProfileData(); };
+                avContainer.appendChild(btn);
+            });
+
+            const colContainer = document.getElementById('unlocked-colors-list');
+            colContainer.innerHTML = '';
+            playerAccount.unlockedColors.forEach(color => {
+                let btn = document.createElement('button'); btn.className = "btn"; btn.style.background = color; btn.style.width = "35px"; btn.innerText=" ";
+                btn.onclick = () => { playerAccount.currentColor = color; saveProfileData(); };
+                colContainer.appendChild(btn);
+            });
+        }
+
+        function buyCosmetic(type, value, cost, btnId) {
+            if (playerAccount.coins >= cost) {
+                if (type === 'avatar' && !playerAccount.unlockedAvatars.includes(value)) playerAccount.unlockedAvatars.push(value);
+                else if (type === 'color' && !playerAccount.unlockedColors.includes(value)) playerAccount.unlockedColors.push(value);
+                else { alert("Ya lo tienes."); return; }
+                playerAccount.coins -= cost; 
+                localStorage.setItem('memoryArenaSave', JSON.stringify(playerAccount));
+                loadProfileData();
+                document.getElementById(btnId).innerText = "Ok";
+            } else { alert("Falta oro."); }
+        }
+
+        function checkUrlForRoom() {
+            const urlParams = new URLSearchParams(window.location.search);
+            const roomCode = urlParams.get('room');
+            if (roomCode && roomCode.length === 6) {
+                selectMode('online');
+                document.getElementById('join-code-input').value = roomCode;
+                setTimeout(() => {
+                    joinRoom(roomCode);
+                }, 500);
+            }
+        }
+
+        function createOnlineRoom() {
+            let roomCode = Math.floor(100000 + Math.random() * 900000).toString();
+            document.getElementById('room-code-output').innerText = roomCode;
+            document.getElementById('created-code-area').style.display = 'block';
+            document.getElementById('btn-crear-sala').disabled = true;
+
+            localRole = 1; 
+            peer = new Peer(PEER_PREFIX + roomCode);
+
+            peer.on('open', () => {
+                document.getElementById('network-status').innerText = "Sala abierta. Esperando rival...";
+            });
+
+            peer.on('connection', (connection) => {
+                conn = connection;
+                setupNetworkListeners();
+            });
+
+            peer.on('error', (err) => {
+                console.error(err);
+                alert("Hubo un error al crear la sala. Inténtalo de nuevo.");
+                document.getElementById('btn-crear-sala').disabled = false;
+            });
+        }
+
+        function joinRoomManually() {
+            let code = document.getElementById('join-code-input').value;
+            if (code.length !== 6) {
+                alert("Por favor introduce un código válido de 6 dígitos.");
+                return;
+            }
+            joinRoom(code);
+        }
+
+        function joinRoom(roomCode) {
+            localRole = 2; 
+            document.getElementById('btn-unirse-sala').disabled = true;
+            peer = new Peer();
+
+            peer.on('open', () => {
+                conn = peer.connect(PEER_PREFIX + roomCode);
+                setupNetworkListeners();
+            });
+
+            peer.on('error', (err) => {
+                console.error(err);
+                alert("No se pudo conectar a la sala. Revisa el código o el link.");
+                document.getElementById('btn-unirse-sala').disabled = false;
+            });
+        }
+
+        function copyInviteLink() {
+            let code = document.getElementById('room-code-output').innerText;
+            
+            if (window.location.protocol === 'file:') {
+                navigator.clipboard.writeText(code).then(() => {
+                    alert(`⚠️ Estás jugando desde un archivo local.\n\nEl código de sala (${code}) se ha copiado al portapapeles.\n\nTu rival debe abrir el juego en su dispositivo e introducir este código manualmente en la "Opción B". Para que el enlace directo funcione, debes subir el archivo index.html a internet (como GitHub Pages).`);
+                });
+                return;
+            }
+
+            let inviteUrl = window.location.origin + window.location.pathname + "?room=" + code;
+            
+            navigator.clipboard.writeText(inviteUrl).then(() => {
+                alert("¡Link de invitación copiado! Envíaselo a tu amigo para que entre directo.");
+            }).catch(err => {
+                alert("No se pudo copiar automáticamente. Copia este enlace: " + inviteUrl);
+            });
+        }
+
+        function setupNetworkListeners() {
+            conn.on('open', () => {
+                conn.send({ type: 'handshake', username: playerAccount.username });
+            });
+
+            conn.on('data', (data) => {
+                if (data.type === 'handshake') {
+                    if (localRole === 1) {
+                        currentLevel = 3; 
+                        const config = LEVELS[currentLevel];
+                        totalPairs = (config.rows * config.cols) / 2;
+                        let deck = [...EMOJIS.slice(0, totalPairs), ...EMOJIS.slice(0, totalPairs)].sort(() => Math.random() - 0.5);
+                        
+                        conn.send({
+                            type: 'init-game',
+                            deck: deck,
+                            level: currentLevel,
+                            rivalName: playerAccount.username
+                        });
+                        
+                        startGameOnline(currentLevel, deck, data.username);
+                    }
+                }
+                
+                if (data.type === 'init-game') {
+                    startGameOnline(data.level, data.deck, data.rivalName);
+                }
+
+                if (data.type === 'flip') {
+                    const card = document.querySelector(`.card[data-index='${data.index}']`);
+                    if (card) revealCard(card, false);
+                }
+
+                if (data.type === 'quit') {
+                    alert("El rival ha abandonado la partida.");
+                    quitGame();
+                }
+            });
+
+            conn.on('close', () => {
+                alert("Conexión perdida.");
+                quitGame();
+            });
+        }
+
+        function startGame(level) {
+            currentGameMode = document.querySelector('.mode-btn.selected').id.replace('mode-', '');
+            if(currentGameMode === 'online') {
+                alert("Para el modo Online usa la sección de Crear o Unirse.");
+                return;
+            }
+
+            currentLevel = level; matches = 0; seconds = 0; flippedCards = []; lockBoard = false; activePlayer = 1; scores.p1 = 0; scores.p2 = 0; aiMemory = {};
+            const config = LEVELS[level]; totalPairs = (config.rows * config.cols) / 2;
+
+            document.getElementById('room-display-id').innerText = "";
+            document.getElementById('p1-points').innerText = "0";
+            document.getElementById('p2-points').innerText = "0";
+            document.getElementById('p1-display-name').innerText = playerAccount.username;
+            
+            if (currentGameMode === 'solo') {
+                document.getElementById('p2-display-name').innerText = "Objetivo";
+                document.getElementById('p2-points').innerText = totalPairs;
+            } else if (currentGameMode === 'bot') {
+                document.getElementById('p2-display-name').innerText = "Bot 🤖";
+            }
+
+            document.getElementById('p1-score-box').classList.add('active-turn');
+            document.getElementById('p2-score-box').classList.remove('active-turn');
+
+            clearInterval(timerInterval);
+            timerInterval = setInterval(() => { seconds++; document.getElementById('game-timer').innerText = seconds + "s"; }, 1000);
+
+            let deck = [...EMOJIS.slice(0, totalPairs), ...EMOJIS.slice(0, totalPairs)].sort(() => Math.random() - 0.5);
+            createBoard(config.rows, config.cols, deck);
+            changeScreen('game-screen');
+        }
+
+        function startGameOnline(level, deck, rivalName) {
+            currentGameMode = 'online';
+            currentLevel = level; matches = 0; seconds = 0; flippedCards = []; lockBoard = false; activePlayer = 1; scores.p1 = 0; scores.p2 = 0;
+            const config = LEVELS[level]; totalPairs = (config.rows * config.cols) / 2;
+
+            document.getElementById('room-display-id').innerText = "🔴 Partida En Línea";
+            document.getElementById('p1-points').innerText = "0";
+            document.getElementById('p2-points').innerText = "0";
+
+            if (localRole === 1) {
+                document.getElementById('p1-display-name').innerText = playerAccount.username + " (Tú)";
+                document.getElementById('p2-display-name').innerText = rivalName;
+            } else {
+                document.getElementById('p1-display-name').innerText = rivalName;
+                document.getElementById('p2-display-name').innerText = playerAccount.username + " (Tú)";
+            }
+
+            document.getElementById('p1-score-box').classList.add('active-turn');
+            document.getElementById('p2-score-box').classList.remove('active-turn');
+
+            clearInterval(timerInterval);
+            timerInterval = setInterval(() => { seconds++; document.getElementById('game-timer').innerText = seconds + "s"; }, 1000);
+
+            createBoard(config.rows, config.cols, deck);
+            changeScreen('game-screen');
+        }
+
+        function createBoard(rows, cols, deck) {
+            const board = document.getElementById('board'); board.innerHTML = '';
+            board.style.gridTemplateRows = `repeat(${rows}, auto)`; board.style.gridTemplateColumns = `repeat(${cols}, auto)`;
+
+            deck.forEach((emoji, idx) => {
+                const card = document.createElement('div'); card.classList.add('card'); card.dataset.value = emoji; card.dataset.index = idx;
+                card.innerHTML = `<div class="card-face card-back"></div><div class="card-face card-front">${emoji}</div>`;
+                card.addEventListener('click', handleCardClick);
+                board.appendChild(card);
+            });
+        }
+
+        function handleCardClick() {
+            if (lockBoard) return;
+            if (this.classList.contains('flipped') || this.classList.contains('matched')) return;
+
+            if (currentGameMode === 'online') {
+                if (activePlayer !== localRole) return; 
+                
+                if (conn && conn.open) {
+                    conn.send({ type: 'flip', index: this.dataset.index });
+                }
+            }
+
+            if (currentGameMode === 'bot' && activePlayer === 2) return;
+
+            revealCard(this, true);
+        }
+
+        function revealCard(card, isLocalAction) {
+            card.classList.add('flipped');
+            flippedCards.push(card);
+            aiMemory[card.dataset.index] = card.dataset.value; 
+
+            if (flippedCards.length === 2) {
+                lockBoard = true;
+                if(currentGameMode === 'solo') scores.p1++; 
+                checkMatch();
+            }
+        }
+
+        function checkMatch() {
+            const [c1, c2] = flippedCards;
+            const match = c1.dataset.value === c2.dataset.value;
+
+            if (match) {
+                delete aiMemory[c1.dataset.index]; delete aiMemory[c2.dataset.index];
+                c1.classList.add('matched', activePlayer === 1 ? 'by-p1' : 'by-p2');
+                c2.classList.add('matched', activePlayer === 1 ? 'by-p1' : 'by-p2');
+                matches++;
+
+                if (currentGameMode !== 'solo') {
+                    if (activePlayer === 1) { scores.p1++; document.getElementById('p1-points').innerText = scores.p1; } 
+                    else { scores.p2++; document.getElementById('p2-points').innerText = scores.p2; }
+                }
+
+                flippedCards = []; lockBoard = false;
+
+                if (matches === totalPairs) {
+                    clearInterval(timerInterval);
+                    setTimeout(() => { 
+                        let reward = 20;
+                        playerAccount.coins += reward;
+                        localStorage.setItem('memoryArenaSave', JSON.stringify(playerAccount));
+                        loadProfileData();
+                        
+                        alert(`¡Juego Terminado! Has ganado ${reward} monedas 🪙.`); 
+                        quitGame(); 
+                    }, 600);
+                } else {
+                    if (currentGameMode === 'bot' && activePlayer === 2) setTimeout(botTurn, 1000);
+                }
+            } else {
+                setTimeout(() => {
+                    c1.classList.remove('flipped'); c2.classList.remove('flipped');
+                    flippedCards = []; lockBoard = false;
+
+                    if (currentGameMode !== 'solo') {
+                        activePlayer = activePlayer === 1 ? 2 : 1;
+                        document.getElementById('p1-score-box').classList.toggle('active-turn');
+                        document.getElementById('p2-score-box').classList.toggle('active-turn');
+                        
+                        if(currentGameMode === 'bot' && activePlayer === 2) setTimeout(botTurn, 1000);
+                    }
+                }, 1000);
+            }
+        }
+
+        function botTurn() {
+            if (matches === totalPairs) return;
+            const cardsOnBoard = Array.from(document.querySelectorAll('.card:not(.matched)'));
+            let c1 = null, c2 = null;
+
+            let keys = Object.keys(aiMemory);
+            for (let i = 0; i < keys.length; i++) {
+                for (let j = i + 1; j < keys.length; j++) {
+                    if (aiMemory[keys[i]] === aiMemory[keys[j]]) {
+                        c1 = cardsOnBoard.find(c => c.dataset.index === keys[i]);
+                        c2 = cardsOnBoard.find(c => c.dataset.index === keys[j]);
+                        break;
+                    }
+                }
+                if (c1) break;
+            }
+
+            if (!c1 && cardsOnBoard.length > 0) {
+                c1 = cardsOnBoard[Math.floor(Math.random() * cardsOnBoard.length)];
+                let target = c1.dataset.value;
+                let foundIdx = Object.keys(aiMemory).find(idx => aiMemory[idx] === target && idx !== c1.dataset.index);
+                if (foundIdx) c2 = cardsOnBoard.find(c => c.dataset.index === foundIdx);
+            }
+
+            if (!c2) {
+                let rem = cardsOnBoard.filter(c => c !== c1);
+                c2 = rem[Math.floor(Math.random() * rem.length)];
+            }
+
+            if (c1) {
+                revealCard(c1, false);
+                setTimeout(() => { if(c2) revealCard(c2, false); }, 800);
+            }
+        }
+    </script>
+</body>
+</html>
